@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Post Queue</title>
+<style>
+  :root{--bg:#0e0e11;--card:#18181d;--line:#2a2a31;--text:#ececf1;--muted:#8b8b96;--accent:#7c5cff;--ok:#2ecc71;--bad:#ff5c6c}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:24px 20px 8px;max-width:1000px;margin:auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  h1{margin:0;font-size:26px}
+  .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  main{max-width:1000px;margin:auto;padding:0 20px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+  input,textarea,select{width:100%;background:#111115;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+  textarea{min-height:110px;resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--muted);cursor:pointer}
+  .drop.hover{border-color:var(--accent);color:var(--text)}
+  video{width:100%;max-height:340px;border-radius:10px;background:#000;margin-top:12px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500}
+  button.danger{background:transparent;border:1px solid var(--bad);color:var(--bad)}
+  button.sm{padding:6px 10px;font-size:13px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .tabs{display:flex;gap:8px;margin-top:24px;flex-wrap:wrap}
+  .tabs button{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
+  .tabs button.on{background:var(--text);color:var(--bg)}
+  .item{display:grid;grid-template-columns:260px 1fr;gap:16px}
+  .item video{margin:0;max-height:180px}
+  .item h3{margin:0 0 6px;font-size:18px;word-break:break-word}
+  .desc{white-space:pre-wrap;color:#cfcfd8;font-size:14px;max-height:120px;overflow:auto}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:var(--muted)}
+  .pill.posted{border-color:var(--ok);color:var(--ok)}
+  .pill.ready{border-color:var(--accent);color:#b9a8ff}
+  .empty{color:var(--muted);text-align:center;padding:30px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1}
+  @media(max-width:700px){.row,.item{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Post Queue</h1>
+    <div class="sub">Stage videos with titles and descriptions, post them when you're ready.</div>
+  </div>
+  <div class="actions" style="margin:0">
+    <button class="ghost sm" id="exportBtn">Export backup</button>
+    <button class="ghost sm" id="importBtn">Import backup</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+  </div>
+</header>
+
+<main>
+  <div id="banner" class="card" style="border-color:#ffb020;color:#ffd27a" hidden></div>
+  <section class="card">
+    <h2 id="formTitle" style="margin:0;font-size:18px">Add a video</h2>
+    <div class="drop" id="drop" style="margin-top:12px">Drop a video here or click to choose</div>
+    <input type="file" id="file" accept="video/*" hidden>
+    <video id="preview" controls hidden></video>
+
+    <label for="title">Title</label>
+    <input id="title" maxlength="100" placeholder="Video title">
+
+    <label for="desc">Description</label>
+    <textarea id="desc" maxlength="5000" placeholder="Description, links, hashtags..."></textarea>
+
+    <div class="row">
+      <div>
+        <label for="tags">Tags (comma separated)</label>
+        <input id="tags" placeholder="edit, oc, shorts">
+      </div>
+      <div>
+        <label for="platform">Platform</label>
+        <select id="platform">
+          <option>YouTube</option><option>YouTube Shorts</option><option>TikTok</option>
+          <option>Instagram</option><option>Other</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="when">Plan to post</label>
+        <input id="when" type="datetime-local">
+      </div>
+      <div>
+        <label for="status">Status</label>
+        <select id="status"><option value="draft">Draft</option><option value="ready">Ready</option><option value="posted">Posted</option></select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="saveBtn">Save to queue</button>
+      <button class="ghost" id="cancelBtn" hidden>Cancel edit</button>
+    </div>
+  </section>
+
+  <div class="tabs" id="tabs">
+    <button data-f="all" class="on">All</button>
+    <button data-f="draft">Drafts</button>
+    <button data-f="ready">Ready</button>
+    <button data-f="posted">Posted</button>
+  </div>
+  <div id="list"></div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const DB='postQueue', STORE='videos';
+let db=null, editingId=null, pendingFile=null, filter='all', urls=[];
+const mem=new Map(); // fallback when the browser blocks saving
+const $=id=>document.getElementById(id);
+
+function uid(){try{if(crypto.randomUUID)return crypto.randomUUID();}catch(e){}
+  return Date.now().toString(36)+Math.random().toString(36).slice(2);}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200);}
+function banner(m){const b=$('banner');b.textContent=m;b.hidden=false;}
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function openDB(){return new Promise((res,rej)=>{
+  try{const r=indexedDB.open(DB,1);
+    r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(STORE))r.result.createObjectStore(STORE,{keyPath:'id'});};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));
+    setTimeout(()=>rej(new Error('timeout')),4000);
+  }catch(e){rej(e);}});}
+function req(mode,fn){return new Promise((res,rej)=>{
+  try{const t=db.transaction(STORE,mode);const q=fn(t.objectStore(STORE));
+    t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('aborted'));}
+  catch(e){rej(e);}});}
+async function all(){return db?req('readonly',s=>s.getAll()):[...mem.values()];}
+async function get(id){return db?req('readonly',s=>s.get(id)):mem.get(id);}
+async function put(o){if(db){
+    // store video as ArrayBuffer for Safari compatibility
+    const rec={...o};if(rec.blob instanceof Blob){rec.buf=await rec.blob.arrayBuffer();rec.type=rec.blob.type;delete rec.blob;}
+    return req('readwrite',s=>s.put(rec));}
+  mem.set(o.id,o);}
+async function del(id){return db?req('readwrite',s=>s.delete(id)):mem.delete(id);}
+function blobOf(o){return o.blob||new Blob([o.buf],{type:o.type||'video/mp4'});}
+
+function setFile(f){if(!f)return;
+  if(f.type&&!f.type.startsWith('video/'))return toast('Pick a video file');
+  pendingFile=f;const v=$('preview');v.src=URL.createObjectURL(f);v.hidden=false;
+  $('drop').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';
+  if(!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'');}
+
+$('drop').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>{setFile(e.target.files[0]);e.target.value='';});
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('hover');}));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('hover');}));
+$('drop').addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
+
+function resetForm(){editingId=null;pendingFile=null;['title','desc','tags','when'].forEach(i=>$(i).value='');
+  $('status').value='draft';$('platform').value='YouTube';$('preview').hidden=true;$('preview').removeAttribute('src');
+  $('drop').textContent='Drop a video here or click to choose';$('formTitle').textContent='Add a video';
+  $('saveBtn').textContent='Save to queue';$('cancelBtn').hidden=true;}
+$('cancelBtn').addEventListener('click',resetForm);
+
+$('saveBtn').addEventListener('click',async()=>{
+  try{
+    const old=editingId?await get(editingId):null;
+    const blob=pendingFile||(old?blobOf(old):null);
+    if(!blob)return toast('Add a video first');
+    if(!$('title').value.trim())return toast('Add a title');
+    $('saveBtn').disabled=true;$('saveBtn').textContent='Saving...';
+    await put({id:editingId||uid(),blob,fileName:(pendingFile&&pendingFile.name)||(old&&old.fileName)||'video.mp4',
+      title:$('title').value.trim(),desc:$('desc').value,tags:$('tags').value,platform:$('platform').value,
+      when:$('when').value,status:$('status').value,created:(old&&old.created)||Date.now()});
+    toast(editingId?'Updated':'Saved');resetForm();await render();
+  }catch(e){console.error(e);toast('Could not save: '+(e&&e.name==='QuotaExceededError'?'not enough storage':(e&&e.message)||e));}
+  finally{$('saveBtn').disabled=false;if($('saveBtn').textContent==='Saving...')$('saveBtn').textContent=editingId?'Save changes':'Save to queue';}
+});
+
+async function edit(id){const o=await get(id);if(!o)return;editingId=id;pendingFile=null;
+  $('title').value=o.title;$('desc').value=o.desc;$('tags').value=o.tags;$('platform').value=o.platform;
+  $('when').value=o.when;$('status').value=o.status;const v=$('preview');v.src=URL.createObjectURL(blobOf(o));v.hidden=false;
+  $('drop').textContent=(o.fileName||'video')+' (drop a new file to replace)';$('formTitle').textContent='Edit video';
+  $('saveBtn').textContent='Save changes';$('cancelBtn').hidden=false;window.scrollTo(0,0);}
+
+async function copy(t,label){
+  try{await navigator.clipboard.writeText(t);}
+  catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');}catch(_){}ta.remove();}
+  toast(label+' copied');}
+
+function fmtWhen(w){const d=new Date(w);return isNaN(d)?w:d.toLocaleString();}
+
+async function render(){
+  const list=$('list');
+  try{
+    urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+    let items=(await all())||[];
+    items.sort((a,b)=>(a.when||'9').localeCompare(b.when||'9')||(a.created-b.created));
+    if(filter!=='all')items=items.filter(i=>i.status===filter);
+    if(!items.length){list.innerHTML='<div class="card empty">Nothing here yet.</div>';return;}
+    list.innerHTML='';
+    for(const o of items){const u=URL.createObjectURL(blobOf(o));urls.push(u);
+      const el=document.createElement('div');el.className='card item';
+      el.innerHTML='<video src="'+u+'" controls preload="metadata"></video><div><h3>'+esc(o.title)+'</h3>'+
+        '<div class="meta"><span class="pill '+o.status+'">'+o.status+'</span><span class="pill">'+esc(o.platform)+'</span>'+
+        (o.when?'<span class="pill">'+esc(fmtWhen(o.when))+'</span>':'')+(o.tags?'<span class="pill">'+esc(o.tags)+'</span>':'')+'</div>'+
+        '<div class="desc">'+esc(o.desc)+'</div><div class="actions">'+
+        '<button class="sm ghost" data-a="ct">Copy title</button><button class="sm ghost" data-a="cd">Copy description</button>'+
+        '<button class="sm ghost" data-a="dl">Download video</button><button class="sm ghost" data-a="ed">Edit</button>'+
+        '<button class="sm" data-a="po">'+(o.status==='posted'?'Mark not posted':'Mark posted')+'</button>'+
+        '<button class="sm danger" data-a="rm">Delete</button></div></div>';
+      const tagLine=o.tags?o.tags.split(',').map(t=>t.trim().replace(/\s+/g,'')).filter(Boolean).map(t=>'#'+t.replace(/^#/,'')).join(' '):'';
+      el.querySelector('[data-a=ct]').onclick=()=>copy(o.title,'Title');
+      el.querySelector('[data-a=cd]').onclick=()=>copy(o.desc+(tagLine?'\n\n'+tagLine:''),'Description');
+      el.querySelector('[data-a=dl]').onclick=()=>{const a=document.createElement('a');a.href=u;a.download=o.fileName||'video.mp4';document.body.appendChild(a);a.click();a.remove();};
+      el.querySelector('[data-a=ed]').onclick=()=>edit(o.id);
+      el.querySelector('[data-a=po]').onclick=async()=>{const r=await get(o.id);r.blob=blobOf(r);delete r.buf;r.status=r.status==='posted'?'ready':'posted';await put(r);render();};
+      el.querySelector('[data-a=rm]').onclick=async()=>{if(confirm('Delete "'+o.title+'"?')){await del(o.id);render();}};
+      list.appendChild(el);}
+  }catch(e){console.error(e);list.innerHTML='<div class="card empty">Could not load the queue: '+esc(e&&e.message||e)+'</div>';}
+}
+
+$('tabs').addEventListener('click',e=>{const f=e.target.dataset&&e.target.dataset.f;if(!f)return;filter=f;
+  [...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));render();});
+
+$('exportBtn').addEventListener('click',async()=>{const items=await all();
+  const data=items.map(o=>{const {blob,buf,...rest}=o;return rest;});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download='post-queue-backup.json';document.body.appendChild(a);a.click();a.remove();toast('Titles and descriptions exported');});
+$('importBtn').addEventListener('click',()=>$('importFile').click());
+$('importFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
+  try{const data=JSON.parse(await f.text());let n=0;
+    for(const d of data){const ex=await get(d.id);if(ex){const r={...ex,...d};r.blob=blobOf(ex);delete r.buf;await put(r);n++;}}
+    toast(n+' entries restored');render();}catch(err){toast('That backup file could not be read');}
+  e.target.value='';});
+
+(async()=>{
+  try{if(!window.indexedDB)throw new Error('no indexedDB');db=await openDB();
+    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(_){}}
+  catch(e){db=null;banner("This browser view can't save between visits, so your queue will reset when you close the tab. Open the site from GitHub Pages (or a normal Chrome/Edge/Firefox tab) to keep it saved.");}
+  render();
+})();
+</script>
+</body>
+</html>
